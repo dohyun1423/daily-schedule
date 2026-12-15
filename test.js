@@ -136,11 +136,36 @@ async function test(){
   assert.equal(run("entries(new Date(2026,11,31)).length"),0)
   run("go(2);edit();$('task').value='공부';$('custom').value='#ff1122';$('custom').oninput();$('editor').onsubmit({preventDefault(){}})")
   assert.equal(run('data.items.at(-1).color'),'#ff1122')
+  run(`{
+    const today=dateKey(new Date()),weekday=new Date().getDay()
+    data.items=[
+      {id:'trip',name:'여행',date:'2000-01-01',endDate:'2099-12-31',start:'17:00',end:'12:00',color:'#51bbaa',alarm:0},
+      {id:'run',name:'운동',days:[weekday],start:'08:00',end:'09:00',color:0,alarm:0},
+      {id:'plan',name:'약속',date:today,start:'08:20',end:'09:30',color:1,alarm:0}
+    ]
+    go(1)
+  }`)
+  assert.match(nodes.view.innerHTML,/오늘 일정.*시간표.*시계형 일과표/)
+  assert.match(nodes.view.innerHTML,/08:00<small>09:00/)
+  assert.doesNotMatch(nodes.view.innerHTML,/clock-face/)
+  run("setTodayMode('clock')")
+  assert.match(nodes.view.innerHTML,/clock-face/)
+  assert.match(nodes.view.innerHTML,/00:00–24:00/)
+  assert.match(nodes.view.innerHTML,/08:00–09:00/)
+  assert.match(nodes.view.innerHTML,/08:20–09:30/)
+  assert.equal(run("clockPath(0,1440,109).split(' A ').length"),3)
+  assert.equal((nodes.view.innerHTML.match(/<circle cx="160" cy="160"/g)||[]).length,3)
+  run("toggle('run')")
+  assert.match(nodes.view.innerHTML,/1 \/ 3 완료/)
+  run("go(0);go(1)")
+  assert.match(nodes.view.innerHTML,/clock-face/)
+  assert.equal(nodes.todayButton.textContent,'달력으로')
+  assert.doesNotMatch(nodes.nav.innerHTML,/오늘 일정/)
+  console.log('PASS: today navigation, table, 24-hour clock, overlaps and completion')
   console.log('PASS: navigation, date range, one start alarm, custom color and re-selection')
   console.log('PASS: calendar, routine, completion, removal, midnight, notification reconciliation')
   let saved, close, report
   const dismissed=new Promise(resolve=>{close=resolve})
-  const received=new Promise(resolve=>{report=resolve})
   const fm={documentsDirectory:()=>'',joinPath:(_,name)=>name,fileExists:()=>false,createDirectory(){},listContents:()=>[],writeString:(_,s)=>{saved=JSON.parse(s)}}
   const ios=vm.createContext({...context,scrollTo(){}})
   ios.window=ios
@@ -161,9 +186,6 @@ async function test(){
   })
   const timeout=setTimeout(()=>{console.error('bridge timeout');process.exit(1)},3000)
   await new Promise(resolve=>setImmediate(resolve))
-  nodes.testAlarm.onclick()
-  await received
-  assert.ok(pending.has('haruTest.single'))
   const written=new Promise(resolve=>{report=resolve})
   vm.runInContext("go(2);weekday=1;edit();$('task').value='코테';$('editor').onsubmit({preventDefault(){}})",ios)
   await written
@@ -172,6 +194,6 @@ async function test(){
   close()
   await running
   clearTimeout(timeout)
-  console.log('PASS: bundled WebView mock, test notification, local storage bridge')
+  console.log('PASS: bundled WebView mock, local storage and notification bridge')
 }
 test().catch(e=>{console.error(e);process.exitCode=1})

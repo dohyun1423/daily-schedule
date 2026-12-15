@@ -73,9 +73,24 @@ input[type=date],input[type=time]{padding:10px 5px;text-align:center}
 [hidden]{display:none!important}
 #notice{position:fixed;bottom:105px;left:50%;transform:translateX(-50%);background:var(--ink);color:white;border-radius:14px;padding:12px;width:max-content;max-width:90%;font-size:14px}
 #banner{background:#eeeefe;color:#4436ae;border-radius:16px;padding:13px;margin:12px 0;overflow-wrap:anywhere}
+.today-tabs{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:4px;background:#f3f3fa;border-radius:15px}
+.today-tabs button[aria-pressed=true]{background:white;color:var(--blue);box-shadow:0 1px 5px #27205719}
+.today-list{position:relative}
+.today-list::before{content:'';position:absolute;top:0;bottom:0;left:54px;width:1px;background:var(--line)}
+.today-list time{width:48px;flex:none}
+.clock-face{display:block;width:min(100%,350px);height:auto;margin:8px auto;color:var(--ink);overflow:visible}
+.clock-face text{fill:currentColor;stroke:none;font-size:11px;font-weight:650;text-anchor:middle;dominant-baseline:central}
+.clock-face .clock-now{font-size:24px;letter-spacing:-.8px}
+.clock-face .clock-caption{fill:var(--gray);font-size:10px}
+.clock-face .clock-tick{stroke:#9ca2b4}
+.clock-key{display:grid;gap:1px}
+.clock-key .item{border-left:0;padding-left:0}
+.clock-key .card{background:#f6f7fb}
+.key-color{flex:0 0 13px;height:13px;background:var(--c);border-radius:50%;box-shadow:inset 0 0 0 1px #20263c22;margin-left:4px}
+.done .key-color{opacity:.5}
 </style>
 <main>
-<div class="row"><div class="brand">하루결 <small>1.2</small></div><button class="soft" id="testAlarm" hidden>알림 테스트</button></div>
+<div class="row"><div class="brand">하루결 <small>1.3</small></div><button class="soft" id="todayButton" onclick="go(tab===1?0:1)">오늘 일정</button></div>
 <p id="update" role="status"></p>
 <div id="view">달력을 불러오는 중입니다.</div>
 <p id="status"></p>
@@ -119,6 +134,7 @@ const safe=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&
 const native=window.initialData!==undefined
 let data=native?window.initialData:JSON.parse(localStorage.getItem('harugyeol-v1')||'{"items":[],"done":{}}')
 let date=new Date(),weekday=date.getDay(),tab=0,editing,chosen,days,repeatMode,timer
+let todayMode='table'
 const sheet=$('sheet')
 function toast(s){
  clearTimeout(timer);$('notice').textContent=s;$('notice').hidden=false
@@ -126,12 +142,6 @@ function toast(s){
 }
 const queue=[]
 window.haruReadRequest=()=>queue.shift()||''
-if(native){
- $('testAlarm').hidden=false
- $('testAlarm').onclick=()=>{
-   queue.push('test')
- }
-}
 function save(next){
  if(native){
    queue.push(JSON.stringify(next))
@@ -159,7 +169,13 @@ function remaining(x,now){
  return (minutes(x.end)-now.getHours()*60-now.getMinutes())+'분 남음'
 }
 function go(t){
+ if(t===1)date=new Date()
  tab=t;render();window.scrollTo(0,0)
+}
+function setTodayMode(mode){
+ todayMode=mode
+ render()
+ document.querySelector('[data-today-mode="'+mode+'"]')?.focus?.({preventScroll:true})
 }
 function shift(n){
  date.setDate(1);date.setMonth(date.getMonth()+n)
@@ -177,33 +193,90 @@ function calendar(){
  }
  return html+'</div>'
 }
+function clockPoint(minute,radius){
+ const angle=minute*Math.PI/720-Math.PI/2
+ return [160+Math.cos(angle)*radius,160+Math.sin(angle)*radius].map(n=>n.toFixed(2))
+}
+function clockPath(start,end,radius){
+ if(end-start>=1440){
+   return 'M '+clockPoint(start,radius).join(' ')+' A '+radius+' '+radius+' 0 0 1 '+clockPoint(start+720,radius).join(' ')+' A '+radius+' '+radius+' 0 0 1 '+clockPoint(start,radius).join(' ')
+ }
+ return 'M '+clockPoint(start,radius).join(' ')+' A '+radius+' '+radius+' 0 '+(end-start>720?1:0)+' 1 '+clockPoint(end,radius).join(' ')
+}
+function renderClock(list,key,now){
+ const rings=[]
+ const intervals=list.map(x=>{
+   const start=minutes(firstTime(x,key)),end=minutes(lastTime(x,key))
+   let lane=rings.findIndex(previousEnd=>previousEnd<=start)
+   if(lane<0)lane=rings.length
+   rings[lane]=end
+   return {x,start,end,lane}
+ })
+ const step=Math.min(14,52/Math.max(1,rings.length))
+ const tracks=rings.map((_,i)=>`<circle cx="160" cy="160" r="${109-i*step}" stroke="#ebeaf3" stroke-width="${step*.68}"/>`).join('')
+ const arcs=intervals.map(({x,start,end,lane})=>{
+   if(end<=start)return ''
+   const radius=109-lane*step
+   const opacity=data.done[key+'_'+x.id] ? 0.42 : 1
+   return `<path d="${clockPath(start,end,radius)}" stroke="${colorOf(x.color)}" stroke-width="${step*.75}" stroke-linecap="round" opacity="${opacity}"/>`
+ }).join('')
+ const marks=Array.from({length:24},(_,hour)=>{
+   const m=hour*60
+   const [x,y]=clockPoint(m,141)
+   const [x1,y1]=clockPoint(m,124),[x2,y2]=clockPoint(m,hour%3===0?130:127)
+   return `<line class="clock-tick" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`+
+     (hour%3===0?`<text x="${x}" y="${y}">${pad(hour)}</text>`:'')
+ }).join('')
+ const minute=now.getHours()*60+now.getMinutes()
+ const [nx,ny]=clockPoint(minute,118),[px,py]=clockPoint(minute,54)
+ return `<svg class="clock-face" viewBox="0 0 320 320" role="img" aria-label="24시간 일과표. 일정 시간은 아래 목록에서도 확인할 수 있습니다.">
+   ${tracks}${arcs}${marks}
+   <line x1="${px}" y1="${py}" x2="${nx}" y2="${ny}" stroke="#20263c" stroke-width="2"/>
+   <circle cx="${nx}" cy="${ny}" r="3.5" fill="#20263c" stroke="white"/>
+   <text class="clock-now" x="160" y="154">${pad(now.getHours())}:${pad(now.getMinutes())}</text>
+   <text class="clock-caption" x="160" y="177">현재 시각</text>
+   </svg>`
+}
 function render(){
- const routine=tab===2, key=dateKey(date), now=new Date(), current=key===dateKey(now)
+ const routine=tab===2,today=tab===1,now=new Date()
+ if(today)date=now
+ const key=dateKey(date),current=key===dateKey(now),clock=today&&todayMode==='clock'
  const list=routine?data.items.filter(x=>x.days?.includes(weekday)).sort((a,b)=>a.start.localeCompare(b.start)):entries(date)
  const count=list.filter(x=>data.done[key+'_'+x.id]).length
  const label=routine?names[weekday]+'요일 루틴':date.getMonth()+1+'월 '+date.getDate()+'일 '+names[date.getDay()]+'요일'
- const title=routine?'주간 루틴':date.getFullYear()+'년 '+(date.getMonth()+1)+'월'
+ const title=today?'오늘 일정':routine?'주간 루틴':date.getFullYear()+'년 '+(date.getMonth()+1)+'월'
  let html='<header><h1>'+title+'</h1>'
- if(!routine)html+='<button class="soft" onclick="date=new Date();render()">오늘</button>'+[-1,1].map(n=>`<button class="arrow" aria-label="${n<0?'이전':'다음'}" onclick="shift(${n})">${icon(n<0?'left':'right')}</button>`).join('')
- html+='</header>'+(routine?'<div class="grid">'+week.map(d=>`<button class="${weekday===d?'on':''}" onclick="weekday=${d};render()">${names[d]}</button>`).join('')+'</div>':calendar())
+ if(!routine&&!today)html+='<button class="soft" onclick="date=new Date();render()">오늘</button>'+[-1,1].map(n=>`<button class="arrow" aria-label="${n<0?'이전':'다음'}" onclick="shift(${n})">${icon(n<0?'left':'right')}</button>`).join('')
+ html+='</header>'
+ if(today){
+   html+='<div class="today-tabs" role="group" aria-label="오늘 일정 보기 방식">'+
+     [['table','시간표'],['clock','시계형 일과표']].map(([mode,label])=>`<button data-today-mode="${mode}" aria-pressed="${todayMode===mode}" onclick="setTodayMode('${mode}')">${label}</button>`).join('')+'</div>'
+ }else if(routine){
+   html+='<div class="grid">'+week.map(d=>`<button class="${weekday===d?'on':''}" onclick="weekday=${d};render()">${names[d]}</button>`).join('')+'</div>'
+ }else html+=calendar()
  html+='<section><div class="row"><h2>'+label+'</h2><small>'+(routine?list.length+'개':count+' / '+list.length+' 완료')+'</small></div>'
  if(!routine)html+='<div class="progress"><div style="width:'+100*count/(list.length||1)+'%"></div></div>'
  else html+='<p>선택한 요일마다 같은 시간에 반복돼요.</p>'
+ if(clock)html+=renderClock(list,key,now)
  if(!list.length)html+='<div class="empty">'+icon(routine?'repeat':'calendar')+'<p>'+(routine?'반복할 일과를 정해 보세요.':'아직 일정이 없어요.')+'</p><button class="soft" onclick="edit()">＋ '+(routine?'루틴':'일정')+' 추가</button></div>'
+ html+='<div class="'+(clock?'clock-key':today?'today-list':'')+'">'
  for(const x of list){
    const done=!routine&&data.done[key+'_'+x.id], c=colorOf(x.color)
    const active=current&&!routine&&!done&&activeAt(x,now)
    const type=x.days?'매주 '+x.days.map(d=>names[d]).join('·'):spans(x)?
      x.date.slice(5).replace('-','/')+' – '+x.endDate.slice(5).replace('-','/')+' · '+(key===x.date?'시작':key===x.endDate?'종료':'종일'):'일정'
    html+=`<article class="${done?'done':''}" style="--c:${c};--bg:${c}18">
-    <time>${firstTime(x,key)}<small>${lastTime(x,key)}</small></time>
-    <div class="row card"><button class="item" onclick="edit('${x.id}')"><b>${safe(x.name)}</b><small>${active?'진행 중 · ':''}${type} ${x.alarm?icon('bell'):''}</small></button>
+    ${clock?'':`<time>${firstTime(x,key)}<small>${lastTime(x,key)}</small></time>`}
+    ${clock?'<span class="key-color" aria-hidden="true"></span>':''}
+    <div class="row card"><button class="item" onclick="edit('${x.id}')"><b>${safe(x.name)}</b><small>${clock?firstTime(x,key)+'–'+lastTime(x,key)+' · ':''}${active?'진행 중 · ':''}${type} ${x.alarm?icon('bell'):''}</small></button>
     ${routine?'':`<button class="check" aria-label="완료" aria-pressed="${!!done}" onclick="toggle('${x.id}')">${icon(done?'check':'circle')}</button>`}</div></article>`
  }
+ html+='</div>'
  const live=entries(now).filter(x=>x.alarm&&activeAt(x,now)&&!data.done[dateKey(now)+'_'+x.id])
  const banner=live.length?`<div id="banner" role="status"><b>지금 할 일</b> · ${live.map(x=>safe(x.name)+' ('+remaining(x,now)+')').join(', ')}</div>`:''
  $('view').innerHTML=banner+html+'</section>'
- document.querySelector('nav').innerHTML=[[0,'calendar','캘린더'],[2,'repeat','루틴']].map(([i,k,s])=>`<button class="${i===tab?'active':''}" onclick="go(${i})">${icon(k)}${s}</button>`).join('')+'<button id="add" class="primary" aria-label="추가" onclick="edit()">'+icon('plus')+'</button>'
+ $('todayButton').textContent=today?'달력으로':'오늘 일정'
+ document.querySelector('nav').innerHTML=[[0,'calendar','캘린더'],[2,'repeat','루틴']].map(([i,k,s])=>`<button class="${i===(today?0:tab)?'active':''}" onclick="go(${i})">${icon(k)}${s}</button>`).join('')+'<button id="add" class="primary" aria-label="추가" onclick="edit()">'+icon('plus')+'</button>'
 }
 function toggle(id){
  const k=dateKey(date)+'_'+id,done={...data.done}
@@ -265,6 +338,8 @@ $('editor').onsubmit=e=>{
  else {x.date=$('when').value;x.endDate=$('until').value}
  if(!repeatMode){
    if(!editing||dateKey(date)<x.date||dateKey(date)>x.endDate)date=new Date(x.date+'T12:00')
+   const todayKey=dateKey(new Date())
+   if(tab===1&&(todayKey<x.date||todayKey>x.endDate))tab=0
  }
  else if(tab===2&&!days.includes(weekday))weekday=x.days[0]
  const items=[...data.items.filter(v=>v!==editing),x]

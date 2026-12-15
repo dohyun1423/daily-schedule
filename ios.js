@@ -68,21 +68,6 @@ async function runPlanner(message='', ready=()=>{}) {
       if (!open) break
       const raw = await view.evaluateJavaScript('window.haruReadRequest()',false)
       if (!raw) continue
-      if (raw === 'test') {
-        try {
-          const n = new Notification()
-          n.identifier = 'haruTest.single'
-          n.title = '하루결 · 알림 테스트'
-          n.body = '일정 시작 알림도 이렇게 표시돼요.'
-          n.sound = 'default'
-          n.setTriggerDate(new Date(Date.now()+30000))
-          await n.schedule()
-          await report('테스트 알림을 예약했어요. 화면을 잠그고 30초 기다려 보세요.')
-        } catch {
-          await report('테스트 예약 실패 · 설정에서 Scriptable 알림 권한을 확인하세요.')
-        }
-        continue
-      }
       let next
       try {
         next = JSON.parse(raw)
