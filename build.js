@@ -1,0 +1,6 @@
+const fs = require('node:fs')
+const html = fs.readFileSync('index.html','utf8')
+const host = fs.readFileSync('ios.js','utf8')
+const bundle = host.replace('/*HTML*/""',()=>JSON.stringify(html))
+fs.writeFileSync('Haru.js',bundle)
+fs.writeFileSync('Haru.txt',bundle)
