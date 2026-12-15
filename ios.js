@@ -8,7 +8,8 @@ function plan(data, now) {
       for (const offset of x.alarm === 2 ? [0,5] : [0]) {
         const id = 'harugyeol.' + x.id + '.' + day + '.' + offset
         const total = h*60+m+offset
-        const job = {id, title:x.name, body:x.start+' – '+x.end+(offset?' · 시작한 지 5분이 지났어요.':' · 지금 시작하세요.')}
+        const end = x.endDate && x.endDate!==x.date ? x.endDate+' '+x.end : x.end
+        const job = {id, title:x.name, body:x.start+' – '+end+(offset?' · 시작한 지 5분이 지났어요.':' · 지금 시작하세요.')}
         if (day === null) {
           const [y,month,d] = x.date.split('-').map(Number)
           job.date = new Date(y,month-1,d,h,m+offset)
@@ -45,7 +46,7 @@ async function sync(data) {
   return missing ? '알림 '+missing+'건이 예약되지 않았어요. 알림 설정과 예약 수를 확인하세요.' : ''
 }
 
-async function runPlanner() {
+async function runPlanner(message='', ready=()=>{}) {
   const fm = FileManager.local()
   const file = fm.joinPath(fm.documentsDirectory(),'harugyeol-v1.json')
   const data = fm.fileExists(file) ? JSON.parse(fm.readString(file)) : {items:[],done:{}}
@@ -53,6 +54,9 @@ async function runPlanner() {
   const html = /*HTML*/""
   const encoded = JSON.stringify(data).replace(/</g,'\\u003c')
   await view.loadHTML(html.replace('<script>',()=>'<script>window.initialData='+encoded+';'))
+  const loaded=await view.evaluateJavaScript("typeof window.haruReadRequest==='function' && !!document.getElementById('view').innerHTML.includes('<header>')",false)
+  if(!loaded)throw new Error('달력을 초기화하지 못했습니다.')
+  if(message)await view.evaluateJavaScript("document.getElementById('update').textContent="+JSON.stringify(message)+";void 0",false)
   let open = true
   async function report(message) {
     if (open) await view.evaluateJavaScript("$('status').textContent="+JSON.stringify(message)+";toast("+JSON.stringify(message||'저장했어요')+");void 0")
@@ -94,6 +98,7 @@ async function runPlanner() {
     }
   }
   const shown = view.present(false)
+  ready()
   const bridge = listen().catch(async e=>{
     if (!open) return
     console.error(String(e))
@@ -103,5 +108,3 @@ async function runPlanner() {
   open = false
   await bridge
 }
-await runPlanner()
-Script.complete()
