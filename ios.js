@@ -59,11 +59,11 @@ async function runPlanner() {
   }
   async function listen() {
     while (open) {
-      const raw = await view.evaluateJavaScript(`
-        window.sendNext=()=>{
-          if(queue.length){window.sendNext=null;completion(queue.shift())}
-        };window.sendNext()
-      `,true)
+      // Never hold an evaluateJavaScript callback open during presentation.
+      await new Promise(resolve => Timer.schedule(300, false, () => resolve()))
+      if (!open) break
+      const raw = await view.evaluateJavaScript('window.haruReadRequest()',false)
+      if (!raw) continue
       if (raw === 'test') {
         try {
           const n = new Notification()
@@ -93,10 +93,15 @@ async function runPlanner() {
       await report(warning)
     }
   }
-  const shown = view.present(true)
-  listen().catch(e=>{if(open) console.error(String(e))})
+  const shown = view.present(false)
+  const bridge = listen().catch(async e=>{
+    if (!open) return
+    console.error(String(e))
+    await view.evaluateJavaScript("document.getElementById('status').textContent='저장 연결이 끊겼어요. 화면을 닫고 다시 실행해 주세요.';void 0")
+  })
   await shown
   open = false
+  await bridge
 }
 await runPlanner()
 Script.complete()

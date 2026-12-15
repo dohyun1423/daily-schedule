@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ko"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>하루결 · Daily Schedule</title>
 <style>
 *{box-sizing:border-box}
@@ -68,8 +68,8 @@ input,select{display:block;width:100%;border-radius:12px;background:#f4f5fa;padd
 #banner{background:#eeeefe;color:#4436ae;border-radius:16px;padding:13px;margin:12px 0;overflow-wrap:anywhere}
 </style>
 <main>
-<div class="row"><div class="brand">하루결</div><button class="soft" id="testAlarm" hidden>알림 테스트</button></div>
-<div id="view"></div>
+<div class="row"><div class="brand">하루결 <small>1.1</small></div><button class="soft" id="testAlarm" hidden>알림 테스트</button></div>
+<div id="view">달력을 불러오는 중입니다.</div>
 <p id="status"></p>
 </main>
 <nav></nav>
@@ -110,17 +110,16 @@ function toast(s){
  timer=setTimeout(()=>$('notice').hidden=true,3500)
 }
 const queue=[]
+window.haruReadRequest=()=>queue.shift()||''
 if(native){
  $('testAlarm').hidden=false
  $('testAlarm').onclick=()=>{
    queue.push('test')
-   if(window.sendNext)window.sendNext()
  }
 }
 function save(next){
  if(native){
    queue.push(JSON.stringify(next))
-   if(window.sendNext) window.sendNext()
  }else{
    try{localStorage.setItem('harugyeol-v1',JSON.stringify(next))}
    catch{toast('저장 공간을 확인해 주세요.');return false}
@@ -237,4 +236,7 @@ function tick(){
 }
 if(!native)$('status').textContent='브라우저에서는 이 화면을 열어 둔 동안만 알림이 표시돼요.'
 tick();setInterval(tick,3000)
+if(native && typeof requestAnimationFrame==='function'){
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{window.scrollTo(0,0);render()}))
+}
 </script></html>

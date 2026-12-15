@@ -52,14 +52,17 @@ async function test(){
   ios.window=ios
   class WebView {
     async loadHTML(html){vm.runInContext(html.split('<script>')[1].split('</script>')[0],ios)}
-    present(){return dismissed}
+    present(fullscreen){assert.equal(fullscreen,false);return dismissed}
     async evaluateJavaScript(js,callback){
-      if(!callback){vm.runInContext(js,ios);report();return}
-      return new Promise(resolve=>{ios.completion=resolve;vm.runInContext(js,ios)})
+      assert.ok(!callback)
+      const value=vm.runInContext(js,ios)
+      if(js.includes('toast('))report()
+      return value
     }
   }
-  const execute=new (async()=>{}).constructor('FileManager','WebView','Notification','URLScheme','Script',fs.readFileSync('Haru.js','utf8'))
-  const running=execute({local:()=>fm},WebView,Notification,{forRunningScript:()=>''},{complete(){}})
+  const execute=new (async()=>{}).constructor('FileManager','WebView','Notification','URLScheme','Script','Timer',fs.readFileSync('Haru.js','utf8'))
+  const running=execute({local:()=>fm},WebView,Notification,{forRunningScript:()=>''},{complete(){}},{schedule:(_,repeats,cb)=>setTimeout(cb,5)})
+  const timeout=setTimeout(()=>{console.error('bridge timeout');process.exit(1)},3000)
   await new Promise(resolve=>setImmediate(resolve))
   nodes.testAlarm.onclick()
   await received
@@ -71,6 +74,7 @@ async function test(){
   assert.ok(pending.has('harugyeol.'+saved.items[0].id+'.1.0'))
   close()
   await running
+  clearTimeout(timeout)
   console.log('PASS: bundled WebView mock, test notification, local storage bridge')
 }
 test().catch(e=>{console.error(e);process.exitCode=1})
